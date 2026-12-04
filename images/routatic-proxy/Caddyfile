@@ -9,6 +9,13 @@
 }
 
 :{$CADDY_PORT} {
+  log {
+    output stdout
+    format filter {
+      request>headers>{$CADDY_PROXY_HEADER} delete
+    }
+  }
+
   @has_proxy_token {
     header {$CADDY_PROXY_HEADER} "{$CADDY_PROXY_TOKEN}"
   }
