@@ -18,6 +18,7 @@ image version plus `latest`; the Semaphore images are versioned only.
 | [open-terminal](images/open-terminal) | Open Terminal slim image with extra CLI tools and mise |
 | [semaphore](images/semaphore) | Semaphore UI control plane plus Ansible task runner |
 | [transfer.sh](images/transfer.sh) | transfer.sh file-sharing service |
+| [wsl-ubuntu](images/wsl-ubuntu) | Ubuntu WSL rootfs imported from Canonical's release artifact |
 
 The Docker Hub repo name matches the directory, except `semaphore`, which publishes
 `flaudisio/semaphore-server` and `flaudisio/semaphore-runner`.
