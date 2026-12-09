@@ -10,6 +10,7 @@ image version plus `latest`; the Semaphore images are versioned only.
 | Image | Description |
 | --- | --- |
 | [acme-oci](images/acme-oci) | Let's Encrypt certs via lego, imported into OCI Certificates |
+| [atlantis-terraform-mirror](images/atlantis-terraform-mirror) | Atlantis with an authenticating proxy in front of a Terraform network mirror |
 | [autobrr](images/autobrr) | autobrr with a qBittorrent free-disk-space checker |
 | [routatic-proxy](images/routatic-proxy) | Extra authorization layer in front of routatic-proxy |
 | [excalidraw](images/excalidraw) | Excalidraw web app served as static files via Caddy |
