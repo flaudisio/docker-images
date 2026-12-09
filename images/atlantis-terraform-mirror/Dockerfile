@@ -21,52 +21,67 @@ RUN set -ex \
  && wget -q -O - "https://github.com/just-containers/s6-overlay/releases/download/v${s6_overlay_version}/s6-overlay-${DL_ARCH}.tar.xz" \
         | tar -C / -Jxp -f -
 
-# The mirror proxy needs almost nothing: certificates and time zones are all a
-# TLS reverse proxy and a Terraform run require from the base image.
+# A TLS proxy and a Terraform run need little from the base image: certificates
+# to trust the proxy, and time zones. Atlantis brings everything else with its
+# own binaries and still downloads Terraform at runtime.
 RUN set -ex \
  && apk add --no-cache \
         ca-certificates \
         curl \
         tzdata
 
-# atlantis keeps the uid/gid from the upstream image (100/1000), so containers
-# moved over from ghcr.io/runatlantis/atlantis keep working with the same
-# volume ownership. caddy runs as a dedicated unprivileged user.
+# atlantis keeps the uid/gid it has in the upstream image (100/1000), so a
+# container moved over from ghcr.io/runatlantis/atlantis finds its volumes
+# owned by the same user. caddy runs as a dedicated unprivileged user, and
+# /init keeps the root it needs to hand each service its own identity.
 RUN set -ex \
  && addgroup -g 1000 atlantis \
  && adduser -D -u 100 -h /home/atlantis -G atlantis atlantis \
  && addgroup -g 800 caddy \
  && adduser -D -u 800 -G caddy caddy \
  && mkdir -p /home/caddy \
- && chown caddy:caddy /home/caddy /home/atlantis
+ && chown caddy:caddy /home/caddy \
+ && chown atlantis:atlantis /home/atlantis
 
 COPY --from=caddy-base --chown=root:root --chmod=0755 /usr/bin/caddy /usr/bin/caddy
-# conftest and git-lfs are used by Atlantis policy checks and LFS-backed repos;
-# terraform itself is still downloaded at runtime by Atlantis.
+# conftest and git-lfs come from the upstream image because Atlantis needs them
+# beside the binary; terraform itself is still downloaded at runtime.
 COPY --from=atlantis-base --chown=root:root --chmod=0755 /usr/local/bin/atlantis /usr/local/bin/atlantis
 COPY --from=atlantis-base --chown=root:root --chmod=0755 /usr/local/bin/conftest /usr/local/bin/conftest
 COPY --from=atlantis-base --chown=root:root --chmod=0755 /usr/bin/git-lfs /usr/bin/git-lfs
 
 COPY s6-overlay/ /etc/s6-overlay/
-COPY --chown=root:caddy --chmod=u=rwX,g=rX,o= Caddyfile /etc/caddy/Caddyfile
 COPY --chmod=0755 mirrorrc.sh /usr/local/bin/mirrorrc.sh
+COPY --chmod=0755 trust.sh /usr/local/bin/trust.sh
 
+# The proxy listens on a loopback-only port with a certificate issued by Caddy's
+# own local CA: no ACME account, no DNS name and no mounted certificate. Only
+# $CADDY_PORT needs to leave the container if you want to reach the proxy
+# directly; Atlantis itself talks to it in-process.
 ENV CADDY_HOST="localhost" \
     CADDY_PORT="8443" \
+    CADDY_CONFIG="/run/caddy/Caddyfile" \
+    CADDY_INTERNAL_ROOT="/home/caddy/.local/share/caddy/pki/authorities/local/root.crt" \
+    CADDY_CA_WAIT="30" \
     CADDY_LOG_LEVEL="info" \
     CADDY_LOG_FORMAT="json" \
     CADDY_LOG_FORMAT_LEVEL_FORMAT="upper"
 
-ENV TFRC_MIRROR_HEADER="X-FTF-Token" \
-    TFRC_MIRROR_UPSTREAM="" \
-    TFRC_MIRROR_PORT="18443"
+# TFRC_MIRROR_URL and TFRC_MIRROR_TOKEN are required at runtime and are only
+# read by Caddy: the token is injected into the proxied requests and never
+# written into the CLI configuration.
+ENV TFRC_MIRROR_HEADER="X-FTF-Token"
 
 # Atlantis keeps its data in /home/atlantis/.atlantis, as in the upstream image,
-# and its reproduced CLI configuration as ~/.terraformrc. The trust bundle
-# Atlantis and Terraform read is the system store plus Caddy's local CA.
-ENV ATLANTIS_DATA_DIR="/home/atlantis/.atlantis" \
+# and reads the trust bundle and the CLI configuration that the mirrorrc oneshot
+# generates on every start. Both sit next to it because Terraform needs the CA
+# that signs the proxy certificate in order to reach the mirror.
+ENV ATLANTIS_UID="100" \
+    ATLANTIS_GID="1000" \
+    ATLANTIS_DATA_DIR="/home/atlantis/.atlantis" \
     ATLANTIS_TF_DOWNLOAD="true" \
-    SSL_CERT_FILE="/home/atlantis/.terraformrc-trust.pem"
+    SSL_CERT_FILE="/home/atlantis/.terraformrc-trust.pem" \
+    S6_BEHAVIOUR_IF_STAGE2_FAILS="2"
 
 VOLUME /home/atlantis/.atlantis
 
@@ -75,5 +90,7 @@ EXPOSE 4141 8443
 HEALTHCHECK --interval=5m --timeout=3s \
     CMD curl -fsk "https://localhost:${CADDY_PORT}/healthz" || exit 1
 
+# Both long-running processes are supervised services, so there is no CMD: the
+# container lives until it is stopped, and Atlantis is configured through its
+# ATLANTIS_* variables (or ATLANTIS_CONFIG, which maps to --config).
 ENTRYPOINT ["/init"]
-CMD ["server"]

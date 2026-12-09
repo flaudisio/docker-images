@@ -1,93 +1,158 @@
 #!/command/with-contenv sh
 # shellcheck shell=sh
 #
-# Runs before Caddy and Atlantis: reproduces the Terraform CLI configuration
-# that points every provider install at the local header-injecting proxy.
+# Runs before Caddy and Atlantis and renders what can be derived from the
+# environment without talking to Caddy:
 #
-# The mirror URL, its trailing slash and the trust bundle are written here
-# rather than baked into the image so that $CADDY_HOST and $CADDY_PORT have a
-# single source of truth. Files are only replaced when their content changes,
-# which keeps a user-mounted /home/atlantis/.terraformrc working as-is: it is
-# compared, and left untouched unless it differs from what we would write.
+#   1. /run/caddy/Caddyfile, the proxy configuration. It is generated rather
+#      than templated with environment variables because reverse_proxy cannot
+#      take the mirror URL as-is: the upstream accepts only a scheme, host and
+#      port, while the base URL also carries a path. Caddy expands an unset
+#      variable to nothing and then starts a reverse_proxy with no upstreams,
+#      which answers 503 only at request time, so the address is inlined and the
+#      result is validated before either service starts.
+#   2. ~/.terraformrc, so every provider install goes through the local proxy
+#      instead of the public registry, keeping any base path in the URL.
 #
-# Written as a oneshot so both longruns can depend on it: Caddy needs nothing
-# from here, but Atlantis and its terraform subprocesses need both files.
+# The mirror token stays a Caddy environment placeholder: it is expanded when
+# requests are proxied, so it is never written to disk.
+#
+# The trust bundle is written by the Atlantis run script instead, because it
+# needs the CA that Caddy only mints once it starts.
 
 set -eu
 
 HOME_DIR="${HOME:-/home/atlantis}"
 TFRC="${TF_CLI_CONFIG_FILE:-${HOME_DIR}/.terraformrc}"
-TFRC_TRUST="${SSL_CERT_FILE:-${HOME_DIR}/.terraformrc-trust.pem}"
-SYSTEM_BUNDLE="/etc/ssl/certs/ca-certificates.crt"
-CADDY_CONFIG="/etc/caddy/Caddyfile"
-CADDY_ROOT="${CADDY_INTERNAL_ROOT:-/home/caddy/.local/share/caddy/pki/authorities/local/root.crt}"
-CADDY_WAIT="${CADDY_CA_WAIT:-30}"
+RUNTIME="${CADDY_RUNTIME_DIR:-/run/caddy}"
+CADDY_CONFIG="${RUNTIME}/Caddyfile"
 
 log() {
     printf 'mirrorrc: %s\n' "$*" >&2
 }
 
-# Caddy creates its local CA when it first serves a 'tls internal' site, and this
-# script runs before Caddy starts. If the CA is already on disk (a restart with a
-# persisted /home/caddy) there is nothing to do; otherwise wait for the caddy
-# longrun to create it. The wait is capped so a broken configuration still lets
-# Atlantis start, with a warning, instead of hanging forever.
-ensure_local_ca() {
-    [ -f "${CADDY_ROOT}" ] && return 0
-    # Adapting the configuration catches syntax errors this early; it does not
-    # create the CA. Keep it out of caddy's real data directory either way.
-    tmp_data="$( mktemp -d )"
-    XDG_DATA_HOME="${tmp_data}" caddy adapt --config /etc/caddy/Caddyfile \
-        --adapter caddyfile >/dev/null 2>&1 \
-        || log "warning: ${CADDY_CONFIG} failed to adapt"
-    rm -rf "${tmp_data}"
-    wait_for_local_ca
+die() {
+    log "$*"
+    exit 1
 }
 
-wait_for_local_ca() {
-    waited=0
-    while [ ! -f "${CADDY_ROOT}" ]; do
-        if [ "${waited}" -ge "${CADDY_WAIT}" ]; then
-            log "internal CA not found at ${CADDY_ROOT} after ${CADDY_CA_WAIT}s"
-            return 1
-        fi
-        sleep 1
-        waited=$(( waited + 1 ))
-    done
-}
-
-install_trust_bundle() {
-    [ -f "${SYSTEM_BUNDLE}" ] || { log "missing ${SYSTEM_BUNDLE}"; return 1; }
-    tmp="$( mktemp )"
-    cat "${SYSTEM_BUNDLE}" >"${tmp}"
-    if [ -f "${CADDY_ROOT}" ]; then
-        printf '\n' >>"${tmp}"
-        cat "${CADDY_ROOT}" >>"${tmp}"
-    fi
-    if [ -f "${TFRC_TRUST}" ] && cmp -s "${tmp}" "${TFRC_TRUST}"; then
-        rm -f "${tmp}"
+write_if_changed() {
+    src="$1"
+    dst="$2"
+    if [ -f "${dst}" ] && cmp -s "${src}" "${dst}"; then
+        rm -f "${src}"
         return 0
     fi
-    install -m 0644 "${tmp}" "${TFRC_TRUST}"
-    rm -f "${tmp}"
-    log "wrote trust bundle ${TFRC_TRUST}"
+    install -D -m 0644 "${src}" "${dst}"
+    rm -f "${src}"
+    log "wrote ${dst}"
 }
 
-render_terraformrc() {
-    if [ -z "${CADDY_HOST}" ] || [ -z "${CADDY_PORT}" ]; then
-        log "CADDY_HOST and CADDY_PORT must be set"
-        return 1
-    fi
-    mirror_url="https://${CADDY_HOST}:${CADDY_PORT}/"
+[ -n "${TFRC_MIRROR_URL:-}" ] || die "TFRC_MIRROR_URL must be set"
+[ -n "${TFRC_MIRROR_TOKEN:-}" ] || die "TFRC_MIRROR_TOKEN must be set"
+[ -n "${CADDY_HOST:-}" ] || die "CADDY_HOST must be set"
+[ -n "${CADDY_PORT:-}" ] || die "CADDY_PORT must be set"
+CADDY_BIND="${CADDY_BIND:-127.0.0.1}"
+case "${TFRC_MIRROR_URL}" in
+    https://*/) ;;
+    *) die "TFRC_MIRROR_URL must be an https URL ending in a slash" ;;
+esac
+
+# Terraform requires the https: scheme and resolves every endpoint relative to
+# the base URL, so a base URL may carry a path and every request it sends
+# already starts with it: the path has to be forwarded untouched. Only the
+# scheme, host and port can be handed to reverse_proxy, which is why the URL is
+# split here and the path is kept in .terraformrc instead.
+mirror_rest="${TFRC_MIRROR_URL#https://}"
+mirror_authority="${mirror_rest%%/*}"
+[ -n "${mirror_authority}" ] || die "TFRC_MIRROR_URL has no host"
+case "${mirror_rest}" in
+    */*) mirror_path="/${mirror_rest#*/}" ;;
+    *) mirror_path="/" ;;
+esac
+upstream="https://${mirror_authority}"
+
+build_caddyfile() {
     tmp="$( mktemp )"
-    cat >"${tmp}" <<EOF
+    {
+        cat <<'EOF'
 # Generated by /etc/s6-overlay/s6-rc.d/mirrorrc/up on every container start.
-# Point every provider install at the local Caddy proxy, which adds the mirror
-# authentication header that 'credentials' blocks cannot express, and fail
-# loudly instead of silently falling back to the public registry.
+{
+	admin off
+	skip_install_trust
+	log {
+		output stdout
+		level {$CADDY_LOG_LEVEL:info}
+		format {$CADDY_LOG_FORMAT:json} {
+			level_format {$CADDY_LOG_FORMAT_LEVEL_FORMAT:upper}
+		}
+	}
+}
+
+# Terraform only accepts https: network mirror URLs, so this hop terminates TLS
+# with a Caddy-internal certificate: Caddy mints its own local CA on first
+# start, so no ACME account, DNS name or certificate file is involved. The name
+# below is the one Terraform dials, and therefore the one the leaf carries.
+EOF
+        # Addressed by name so the certificate carries CADDY_HOST, and bound to
+        # the loopback address by default: the proxy has no client
+        # authentication, because it exists to add the mirror token on behalf of
+        # a client that cannot send it. Exposing it would hand that token to
+        # anyone able to reach the port.
+        printf 'https://%s:%s {\n' "${CADDY_HOST}" "${CADDY_PORT}"
+        printf '\tbind %s\n' "${CADDY_BIND}"
+        cat <<'EOF'
+	tls internal
+
+	handle /healthz {
+		respond "OK" 200
+	}
+
+	# Everything else is proxied, and the mirror header is added on the way
+	# out because the client is Terraform, which cannot send it at all. That
+	# is why there is no client-side check here.
+	handle {
+EOF
+        printf '\t\treverse_proxy %s {\n' "${upstream}"
+        cat <<'EOF'
+			header_up {$TFRC_MIRROR_HEADER:X-FTF-Token} "{$TFRC_MIRROR_TOKEN}"
+
+			# A mirror served over https from a private CA needs that CA
+			# trusted for the upstream leg, independently of the certificate
+			# this proxy serves. Opt-in, and empty unless requested.
+			{$TFRC_MIRROR_UPSTREAM_TRANSPORT}
+		}
+	}
+}
+EOF
+    } >"${tmp}"
+    write_if_changed "${tmp}" "${CADDY_CONFIG}"
+}
+
+# A generated configuration that Caddy cannot load must stop the container here,
+# not leave Atlantis backing onto a proxy that answers 503 at request time.
+validate_caddyfile() {
+    scratch="$( mktemp -d )"
+    if ! XDG_DATA_HOME="${scratch}" XDG_CONFIG_HOME="${scratch}" \
+        caddy validate --config "${CADDY_CONFIG}" --adapter caddyfile \
+        >"${scratch}/validate.log" 2>&1; then
+        cat "${scratch}/validate.log" >&2
+        rm -rf "${scratch}"
+        die "${CADDY_CONFIG} is not a valid Caddy configuration"
+    fi
+    rm -rf "${scratch}"
+}
+
+tmp="$( mktemp )"
+cat >"${tmp}" <<EOF
+# Generated by /etc/s6-overlay/s6-rc.d/mirrorrc/up on every container start.
+# Provider installs go through the local Caddy proxy, which adds the mirror
+# authentication header that 'credentials' blocks cannot express, and 'direct'
+# is excluded so a mirror miss fails loudly instead of falling back to the
+# public registry.
 provider_installation {
   network_mirror {
-    url = "${mirror_url}"
+    url = "https://${CADDY_HOST}:${CADDY_PORT}${mirror_path}"
   }
 
   direct {
@@ -95,15 +160,34 @@ provider_installation {
   }
 }
 EOF
-    if [ -f "${TFRC}" ] && cmp -s "${tmp}" "${TFRC}"; then
-        rm -f "${tmp}"
-        return 0
-    fi
-    install -m 0600 "${tmp}" "${TFRC}"
-    rm -f "${tmp}"
-    log "wrote ${TFRC} for ${mirror_url}"
-}
+write_if_changed "${tmp}" "${TFRC}"
+# Terraform reads this file as the atlantis user and refuses a world-readable
+# CLI configuration. This oneshot runs as root, so hand the file over.
+chmod 0600 "${TFRC}"
+# Best effort: the oneshot runs as root in the default setup, but a container
+# started with --user cannot chown and does not need to.
+chown "${ATLANTIS_UID:-100}:${ATLANTIS_GID:-1000}" "${TFRC}" 2>/dev/null \
+    || log "left ${TFRC} owned by $( id -un )"
 
-ensure_local_ca || log "continuing without an internal CA in the trust bundle"
-install_trust_bundle
-render_terraformrc
+# A mirror served over https from a private CA needs that CA trusted for the
+# upstream leg. An explicit CA file is the opt-in; without it Caddy verifies
+# upstreams against the system store, which already covers publicly trusted
+# certificates.
+tmp="$( mktemp )"
+if [ -n "${TFRC_MIRROR_CA_FILE:-}" ]; then
+    [ -r "${TFRC_MIRROR_CA_FILE}" ] || die "TFRC_MIRROR_CA_FILE ${TFRC_MIRROR_CA_FILE} is not readable"
+    {
+        printf 'transport http {\n'
+        printf '  tls_trust_pool file %s\n' "${TFRC_MIRROR_CA_FILE}"
+        if [ -n "${TFRC_MIRROR_SERVER_NAME:-}" ]; then
+            printf '  tls_server_name %s\n' "${TFRC_MIRROR_SERVER_NAME}"
+        fi
+        printf '}\n'
+    } >"${tmp}"
+fi
+write_if_changed "${tmp}" "${RUNTIME}/upstream-transport.caddy"
+TFRC_MIRROR_UPSTREAM_TRANSPORT="$( cat "${RUNTIME}/upstream-transport.caddy" )"
+export TFRC_MIRROR_UPSTREAM_TRANSPORT
+
+build_caddyfile
+validate_caddyfile
