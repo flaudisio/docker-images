@@ -3,6 +3,10 @@
 
 export HOME="/home/atlantis"
 
+# The mirror token is only needed by Caddy. Atlantis runs repository-controlled
+# code, so keep the credential out of its environment and out of Terraform's.
+unset TFRC_MIRROR_TOKEN
+
 # Atlantis is configured through its ATLANTIS_* environment variables, which is
 # how its own image is used too: no arguments are passed here, so flags can
 # still be supplied by setting ATLANTIS_FLAG-style variables or ATLANTIS_CONFIG.

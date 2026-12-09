@@ -64,12 +64,13 @@ at, so change it only if something reaches the proxy under another name.
 | `ATLANTIS_DATA_DIR` | `/home/atlantis/.atlantis` | Atlantis data directory. |
 | `ATLANTIS_TF_DOWNLOAD` | `true` | Let Atlantis download Terraform releases. |
 
-`TFRC_MIRROR_URL` and `TFRC_MIRROR_TOKEN` are required and are only read by the proxy, not by
-Terraform: the token is injected into proxied requests and never written to `.terraformrc`, which
-matters because Terraform prints CLI configuration problems in plan output posted to pull requests.
-Set both through your orchestrator's secret mechanism. A base path in the URL is supported and is
-stripped before the request reaches the mirror, which needs it only when the mirror is served below
-a prefix.
+`TFRC_MIRROR_URL` and `TFRC_MIRROR_TOKEN` are required and only the proxy needs them: the token is
+injected into proxied requests and never written to `.terraformrc`, which matters because Terraform
+prints CLI configuration problems in plan output posted to pull requests. It is also removed from
+the Atlantis environment, and the s6 environment files are root-only, so repository code cannot read
+it. Set both through your orchestrator's secret mechanism. A base path in the URL is supported and
+is stripped before the request reaches the mirror, which needs it only when the mirror is served
+below a prefix.
 
 Header names are case-insensitive in HTTP, but Caddy rewrites the configured spelling to its
 canonical form, so `X-FTF-Token` is sent as `X-Ftf-Token`. Every server and proxy in the path must
@@ -85,11 +86,12 @@ configuration can be redirected elsewhere. A `.terraformrc` mounted over
 `/home/atlantis/.terraformrc` is replaced whenever it differs from the generated content, because
 provider installs depend on it.
 
-Both processes are supervised by s6-overlay and the container stops when either of them fails
-(`S6_BEHAVIOUR_IF_STAGE2_FAILS=2`): the generated proxy configuration is validated before anything
-starts, so a proxy that cannot reach the mirror is never reported healthy. `ATLANTIS_TFE_TOKEN` must
-not be combined with this image, because Atlantis would then write its own `~/.terraformrc` and
-refuse to start when the file has different contents.
+Both processes are supervised by s6-overlay: a failure while starting stops the container
+(`S6_BEHAVIOUR_IF_STAGE2_FAILS=2`), and the generated proxy configuration is validated before
+anything starts. A process that dies later is restarted, and the healthcheck probes both Atlantis
+and the proxy, so a crash shows up as an unhealthy container. `ATLANTIS_TFE_TOKEN` must not be
+combined with this image, because Atlantis would then write its own `~/.terraformrc` and refuse to
+start when the file has different contents.
 
 ## Upstream images
 

@@ -60,6 +60,35 @@ jobs:
         run: |
           cd "images/${{ matrix.image }}"
           docker buildx bake
+      - name: Smoke test
+        if: matrix.image == 'atlantis-terraform-mirror'
+        run: |
+          cd "images/${{ matrix.image }}"
+          docker buildx bake --set '*.platform=linux/amd64' --load
+          trap 'docker rm -f smoke' EXIT
+          docker run -d --name smoke \
+            -e TFRC_MIRROR_URL=https://example.com/ \
+            -e TFRC_MIRROR_TOKEN=smoke \
+            -e TFRC_MIRROR_CA_FILE=/etc/ssl/certs/ca-certificates.crt \
+            -e ATLANTIS_DEFAULT_TF_VERSION=v1.9.8 \
+            -e ATLANTIS_TF_DOWNLOAD=false \
+            -e ATLANTIS_GH_USER=smoke \
+            -e ATLANTIS_GH_TOKEN=smoke \
+            -e ATLANTIS_GH_WEBHOOK_SECRET=smoke \
+            -e ATLANTIS_REPO_ALLOWLIST='github.com/example/*' \
+            flaudisio/atlantis-terraform-mirror:latest
+          for _ in $(seq 1 30); do
+            docker exec smoke curl -fs http://localhost:4141/healthz >/dev/null 2>&1 \
+              && docker exec smoke curl -fsk https://localhost:8443/healthz >/dev/null 2>&1 \
+              && break
+            sleep 1
+          done
+          docker exec smoke curl -fs http://localhost:4141/healthz
+          docker exec smoke curl -fsk https://localhost:8443/healthz
+          docker exec smoke test -f /home/atlantis/.terraformrc
+          docker exec smoke git --version
+          ! docker exec smoke /command/s6-setuidgid atlantis \
+            cat /run/s6/container_environment/TFRC_MIRROR_TOKEN
       - name: Push
         if: github.ref == 'refs/heads/main'
         run: |

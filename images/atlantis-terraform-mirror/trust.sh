@@ -12,7 +12,7 @@
 
 set -eu
 
-HOME_DIR="${HOME:-/home/atlantis}"
+HOME_DIR="/home/atlantis"
 TFRC_TRUST="${SSL_CERT_FILE:-${HOME_DIR}/.terraformrc-trust.pem}"
 SYSTEM_BUNDLE="/etc/ssl/certs/ca-certificates.crt"
 CADDY_ROOT="${CADDY_INTERNAL_ROOT:-/home/caddy/.local/share/caddy/pki/authorities/local/root.crt}"

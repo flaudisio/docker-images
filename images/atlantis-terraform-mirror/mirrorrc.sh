@@ -14,15 +14,21 @@
 #   2. ~/.terraformrc, so every provider install goes through the local proxy
 #      instead of the public registry, keeping any base path in the URL.
 #
-# The mirror token stays a Caddy environment placeholder: it is expanded when
-# requests are proxied, so it is never written to disk.
+# The mirror token is expanded into the Caddy configuration when Caddy loads
+# it, so this script never writes it to disk.
 #
 # The trust bundle is written by the Atlantis run script instead, because it
 # needs the CA that Caddy only mints once it starts.
 
 set -eu
 
-HOME_DIR="${HOME:-/home/atlantis}"
+# s6 writes the container environment to world-readable files and Atlantis runs
+# repository-controlled code as its own user, so keep the mirror token away from
+# it. Every service reads this directory through with-contenv, which runs as
+# root before dropping privileges.
+chmod 700 /run/s6/container_environment 2>/dev/null || true
+
+HOME_DIR="/home/atlantis"
 TFRC="${TF_CLI_CONFIG_FILE:-${HOME_DIR}/.terraformrc}"
 RUNTIME="${CADDY_RUNTIME_DIR:-/run/caddy}"
 CADDY_CONFIG="${RUNTIME}/Caddyfile"
@@ -120,7 +126,9 @@ EOF
 			# A mirror served over https from a private CA needs that CA
 			# trusted for the upstream leg, independently of the certificate
 			# this proxy serves. Opt-in, and empty unless requested.
-			{$TFRC_MIRROR_UPSTREAM_TRANSPORT}
+EOF
+        cat "${RUNTIME}/upstream-transport.caddy"
+        cat <<'EOF'
 		}
 	}
 }
@@ -186,8 +194,6 @@ if [ -n "${TFRC_MIRROR_CA_FILE:-}" ]; then
     } >"${tmp}"
 fi
 write_if_changed "${tmp}" "${RUNTIME}/upstream-transport.caddy"
-TFRC_MIRROR_UPSTREAM_TRANSPORT="$( cat "${RUNTIME}/upstream-transport.caddy" )"
-export TFRC_MIRROR_UPSTREAM_TRANSPORT
 
 build_caddyfile
 validate_caddyfile

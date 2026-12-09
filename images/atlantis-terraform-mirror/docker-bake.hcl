@@ -11,7 +11,7 @@ target "default" {
     caddy_tag    = "2-alpine"
   }
   tags = concat(
-    formatlist("%s/atlantis-terraform-mirror:%s", registries, replace(atlantis_tag, "/^v/", "")),
+    formatlist("%s/atlantis-terraform-mirror:%s", registries, atlantis_tag),
     formatlist("%s/atlantis-terraform-mirror:latest", registries),
   )
   platforms = [

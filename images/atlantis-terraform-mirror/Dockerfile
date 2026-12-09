@@ -22,12 +22,16 @@ RUN set -ex \
         | tar -C / -Jxp -f -
 
 # A TLS proxy and a Terraform run need little from the base image: certificates
-# to trust the proxy, and time zones. Atlantis brings everything else with its
-# own binaries and still downloads Terraform at runtime.
+# to trust the proxy, time zones, and the git and shell command line Atlantis
+# runs itself. Atlantis brings everything else with its own binaries and still
+# downloads Terraform at runtime.
 RUN set -ex \
  && apk add --no-cache \
+        bash \
         ca-certificates \
         curl \
+        git \
+        openssh-client \
         tzdata
 
 # atlantis keeps the uid/gid it has in the upstream image (100/1000), so a
@@ -69,7 +73,8 @@ ENV CADDY_HOST="localhost" \
 
 # TFRC_MIRROR_URL and TFRC_MIRROR_TOKEN are required at runtime and are only
 # read by Caddy: the token is injected into the proxied requests and never
-# written into the CLI configuration.
+# written into the CLI configuration. The atlantis service drops the token from
+# its own environment before it starts.
 ENV TFRC_MIRROR_HEADER="X-FTF-Token"
 
 # Atlantis keeps its data in /home/atlantis/.atlantis, as in the upstream image,
@@ -83,12 +88,11 @@ ENV ATLANTIS_UID="100" \
     SSL_CERT_FILE="/home/atlantis/.terraformrc-trust.pem" \
     S6_BEHAVIOUR_IF_STAGE2_FAILS="2"
 
-VOLUME /home/atlantis/.atlantis
-
 EXPOSE 4141 8443
 
 HEALTHCHECK --interval=5m --timeout=3s \
-    CMD curl -fsk "https://localhost:${CADDY_PORT}/healthz" || exit 1
+    CMD curl -fs "http://localhost:${ATLANTIS_PORT:-4141}/healthz" \
+     && curl -fsk "https://localhost:${CADDY_PORT}/healthz" || exit 1
 
 # Both long-running processes are supervised services, so there is no CMD: the
 # container lives until it is stopped, and Atlantis is configured through its

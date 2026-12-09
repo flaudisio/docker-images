@@ -1,6 +1,1 @@
-#!/command/with-contenv sh
-# shellcheck shell=sh
-
-export HOME="/home/atlantis"
-
-exec /usr/local/bin/mirrorrc.sh
+/usr/local/bin/mirrorrc.sh
