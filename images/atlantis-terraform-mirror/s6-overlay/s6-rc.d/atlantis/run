@@ -1,0 +1,9 @@
+#!/command/with-contenv sh
+# shellcheck shell=sh
+
+export HOME="/home/atlantis"
+
+# Atlantis expects a server config file when run through its own entrypoint;
+# passing the arguments straight to the binary is enough here because s6 owns
+# the command line ("server" by default, or whatever the image is run with).
+exec s6-setuidgid atlantis atlantis "$@"

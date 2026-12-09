@@ -1,0 +1,11 @@
+#!/command/with-contenv sh
+# shellcheck shell=sh
+
+export HOME="/home/caddy"
+export XDG_DATA_HOME="/home/caddy/.local/share"
+export XDG_CONFIG_HOME="/home/caddy/.config"
+
+# No ACME, no externally supplied certificates: every certificate this proxy
+# serves is issued by Caddy's local CA, whose root lands in the trust bundle
+# written by the mirrorrc oneshot.
+exec s6-setuidgid caddy caddy run --config /etc/caddy/Caddyfile --adapter caddyfile

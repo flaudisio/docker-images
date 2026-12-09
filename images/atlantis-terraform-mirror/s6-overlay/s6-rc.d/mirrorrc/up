@@ -1,0 +1,4 @@
+#!/command/with-contenv sh
+# shellcheck shell=sh
+
+exec /usr/local/bin/mirrorrc.sh
