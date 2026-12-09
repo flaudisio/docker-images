@@ -9,6 +9,9 @@
 # single source of truth. Files are only replaced when their content changes,
 # which keeps a user-mounted /home/atlantis/.terraformrc working as-is: it is
 # compared, and left untouched unless it differs from what we would write.
+#
+# Written as a oneshot so both longruns can depend on it: Caddy needs nothing
+# from here, but Atlantis and its terraform subprocesses need both files.
 
 set -eu
 
@@ -16,6 +19,7 @@ HOME_DIR="${HOME:-/home/atlantis}"
 TFRC="${TF_CLI_CONFIG_FILE:-${HOME_DIR}/.terraformrc}"
 TFRC_TRUST="${SSL_CERT_FILE:-${HOME_DIR}/.terraformrc-trust.pem}"
 SYSTEM_BUNDLE="/etc/ssl/certs/ca-certificates.crt"
+CADDY_CONFIG="/etc/caddy/Caddyfile"
 CADDY_ROOT="${CADDY_INTERNAL_ROOT:-/home/caddy/.local/share/caddy/pki/authorities/local/root.crt}"
 CADDY_WAIT="${CADDY_CA_WAIT:-30}"
 
@@ -23,14 +27,21 @@ log() {
     printf 'mirrorrc: %s\n' "$*" >&2
 }
 
-# Caddy mints its local CA the first time it serves a 'tls internal' site. This
-# script runs before Caddy, so the CA usually does not exist yet: ask Caddy to
-# generate it up front by adapting a throwaway configuration. Best effort - a
-# failure here only means the run script has to wait for the CA instead.
-mint_local_ca() {
+# Caddy creates its local CA when it first serves a 'tls internal' site, and this
+# script runs before Caddy starts. If the CA is already on disk (a restart with a
+# persisted /home/caddy) there is nothing to do; otherwise wait for the caddy
+# longrun to create it. The wait is capped so a broken configuration still lets
+# Atlantis start, with a warning, instead of hanging forever.
+ensure_local_ca() {
     [ -f "${CADDY_ROOT}" ] && return 0
-    caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile \
-        >/dev/null 2>&1 || log "could not pre-generate the internal CA; will wait for Caddy"
+    # Adapting the configuration catches syntax errors this early; it does not
+    # create the CA. Keep it out of caddy's real data directory either way.
+    tmp_data="$( mktemp -d )"
+    XDG_DATA_HOME="${tmp_data}" caddy adapt --config /etc/caddy/Caddyfile \
+        --adapter caddyfile >/dev/null 2>&1 \
+        || log "warning: ${CADDY_CONFIG} failed to adapt"
+    rm -rf "${tmp_data}"
+    wait_for_local_ca
 }
 
 wait_for_local_ca() {
@@ -93,7 +104,6 @@ EOF
     log "wrote ${TFRC} for ${mirror_url}"
 }
 
-mint_local_ca
-wait_for_local_ca || log "continuing without an internal CA in the trust bundle"
+ensure_local_ca || log "continuing without an internal CA in the trust bundle"
 install_trust_bundle
 render_terraformrc
