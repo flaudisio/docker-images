@@ -2,6 +2,7 @@
 
 # NOTE: see 'docker-bake.override.hcl' for common configuration
 
+ARG atlantis_tag=undefined
 ARG caddy_tag=undefined
 
 FROM caddy:${caddy_tag} AS caddy-base
