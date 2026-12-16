@@ -1,7 +1,7 @@
 # NOTE: see 'docker-bake.override.hcl' for common configuration
 
 variable "open_terminal_tag" {
-  default = "0.19.2-slim"
+  default = "0.19.3-slim"
 }
 
 target "default" {
