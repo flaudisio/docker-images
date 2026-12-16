@@ -16,7 +16,7 @@ docker run -d -p 3000:3000 \
   -e SEMAPHORE_ADMIN_PASSWORD=secret \
   -e SEMAPHORE_RUNNER_REGISTRATION_TOKEN=secret \
   -v semaphore:/etc/semaphore \
-  flaudisio/semaphore-server:2.20.23
+  flaudisio/semaphore-server:2.20.25
 ```
 
 Runner:
@@ -25,7 +25,7 @@ Runner:
 docker run -d \
   -e SEMAPHORE_RUNNER_REGISTRATION_TOKEN=secret \
   -v semaphore:/etc/semaphore \
-  flaudisio/semaphore-runner:2.20.23-ansible-2.20
+  flaudisio/semaphore-runner:2.20.25-ansible-2.20
 ```
 
 The `SEMAPHORE_RUNNER_REGISTRATION_TOKEN` variable works on both sides. The server passes it

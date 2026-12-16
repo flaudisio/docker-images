@@ -2,7 +2,7 @@
 
 variable "semaphore_versions" {
   default = [
-    "2.20.23",
+    "2.20.25",
   ]
 }
 
