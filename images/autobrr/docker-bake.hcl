@@ -1,7 +1,7 @@
 # NOTE: see 'docker-bake.override.hcl' for common configuration
 
 variable "autobrr_tag" {
-  default = "v1.92.0"
+  default = "v1.93.0"
 }
 
 target "default" {
