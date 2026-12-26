@@ -2,7 +2,7 @@ ARG caddy_tag=undefined
 
 FROM caddy:${caddy_tag} AS caddy-base
 
-FROM alpine:3.24 AS rtproxy-base
+FROM alpine:3.25 AS rtproxy-base
 
 ARG routatic_proxy_version=undefined
 
@@ -14,7 +14,7 @@ RUN set -ex \
  && wget -q -O /config.example.json \
         "https://raw.githubusercontent.com/routatic/proxy/refs/tags/v${routatic_proxy_version}/configs/config.example.json"
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 ARG s6_overlay_version=3.2.3.2
 

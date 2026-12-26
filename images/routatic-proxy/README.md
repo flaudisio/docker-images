@@ -41,6 +41,6 @@ also be set; see the upstream
 ## Upstream images
 
 - `caddy` — the Caddy binary.
-- `alpine:3.24` — runtime base.
+- `alpine:3.25` — runtime base.
 
 `routatic-proxy` and `s6-overlay` are installed from GitHub release artifacts, not images.
