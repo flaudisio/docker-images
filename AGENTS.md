@@ -32,6 +32,14 @@ to Docker Hub (`docker.io/flaudisio`).
 - `semaphore` is special: `Dockerfile.base` is a `cacheonly` target reused via `contexts`,
   and it publishes two repos (`semaphore-server`, `semaphore-runner`).
 
+## Python requirements
+
+The Semaphore runner pins Python packages in hashed lockfiles: `requirements.in` holds shared
+top-level dependencies and `requirements-<ansible>.in` adds the pinned Ansible minor. Never edit the
+generated `requirements-<ansible>.txt` files by hand: change the `.in` files and run
+`mise run requirements:lock` (pass `-- --upgrade` to re-resolve versions). The runner installs them
+with `pip install --require-hashes`, so every package and transitive dependency is verified by hash.
+
 ## Version bumps
 
 - Bump the version variable default in `images/<name>/docker-bake.hcl`; commit as
