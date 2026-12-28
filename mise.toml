@@ -3,7 +3,6 @@ hadolint = "2.17"
 prek = "latest"
 shellcheck = "0.12"
 terragrunt = "1"
-uv = "0.14"
 
 [tasks.lint]
 description = "Run lint"
@@ -12,16 +11,3 @@ run = "prek run --all-files --color always"
 [tasks.fmt]
 description = "Format HCL files"
 run = "terragrunt hcl fmt"
-
-[tasks."requirements:lock"]
-description = "Regenerate hashed Semaphore runner requirements files"
-run = """
-lock() {
-  for input in images/semaphore/requirements-*.in; do
-    uv pip compile "$input" --generate-hashes --universal \
-      --custom-compile-command 'mise run requirements:lock' \
-      -o "${input%.in}.txt" "$@"
-  done
-}
-lock
-"""
