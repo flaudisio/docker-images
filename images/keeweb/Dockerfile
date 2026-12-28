@@ -27,4 +27,4 @@ ENV CADDY_PORT="80" \
 
 COPY Caddyfile /etc/caddy/Caddyfile
 
-HEALTHCHECK CMD wget -q -O /dev/null http://localhost/-/health || exit 1
+HEALTHCHECK CMD ["wget", "-q", "-O", "/dev/null", "http://localhost/-/health"]
