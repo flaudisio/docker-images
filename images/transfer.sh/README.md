@@ -28,6 +28,6 @@ docker run --rm -p 8080:8080 ... flaudisio/transfer.sh:latest transfer --provide
 
 ## Upstream images
 
-- `alpine:3.24` — runtime base.
+- `alpine:3.25` — runtime base.
 
 `gosu`, `tini`, and `transfer.sh` are downloaded from GitHub releases, not images.

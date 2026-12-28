@@ -55,7 +55,7 @@ Semaphore's own configuration variables and config file also apply; see the Sema
 
 ## Upstream images
 
-- `alpine:3.24` — runtime base for `semaphore-server`.
+- `alpine:3.25` — runtime base for `semaphore-server`.
 - `python:3.14-slim` — runtime base for `semaphore-runner`.
 
 The `semaphore` binary, `gosu`, `tini`, and `sops` are downloaded from GitHub releases, not
