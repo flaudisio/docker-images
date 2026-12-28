@@ -34,12 +34,12 @@ to Docker Hub (`docker.io/flaudisio`).
 
 ## Python requirements
 
-The Semaphore runner pins Python packages in hashed lockfiles: `requirements.in` holds shared
-top-level dependencies and `requirements-<ansible>.in` adds the pinned Ansible minor. Never edit the
-generated `requirements-<ansible>.txt` files by hand: change the `.in` files and, from
-`images/semaphore`, run `mise run requirements:lock` (pass `-- --upgrade` to re-resolve versions).
-The runner installs them with `pip install --require-hashes`, so every package and transitive
-dependency is verified by hash.
+The Semaphore runner pins Python packages in hashed lockfiles under
+`images/semaphore/requirements/`: `requirements.in` holds shared top-level dependencies and
+`requirements-<ansible>.in` adds the pinned Ansible minor. Never edit the generated
+`requirements-<ansible>.txt` files by hand: change the `.in` files and, from `images/semaphore`, run
+`mise run requirements:lock` (pass `-- --upgrade` to re-resolve versions). The runner installs them
+with `pip install --require-hashes`, so every package and transitive dependency is verified by hash.
 
 ## Version bumps
 

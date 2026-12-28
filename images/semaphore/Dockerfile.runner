@@ -31,7 +31,7 @@ RUN set -ex \
 
 ARG ansible_version
 
-COPY requirements-${ansible_version}.txt /tmp/requirements.txt
+COPY requirements/requirements-${ansible_version}.txt /tmp/requirements.txt
 
 RUN set -ex \
  && pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt \
