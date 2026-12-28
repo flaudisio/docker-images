@@ -67,7 +67,7 @@ function setup_admin_user()
 
     local user_cmd="add"
 
-    if semaphore --no-config user list | grep -q "^${SEMAPHORE_ADMIN}\$" ; then
+    if semaphore --no-config user list < <( grep -q "^${SEMAPHORE_ADMIN}\$" ) ; then
         user_cmd="change-by-login"
     fi
 
