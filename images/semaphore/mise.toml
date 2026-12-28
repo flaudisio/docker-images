@@ -1,0 +1,15 @@
+[tools]
+uv = "latest"
+
+[tasks."requirements:lock"]
+description = "Regenerate hashed Semaphore runner requirements files"
+run = """
+  lock() {
+    for input in requirements/requirements-*.in; do
+      uv pip compile "$input" --generate-hashes --universal \
+        --custom-compile-command 'mise run requirements:lock' \
+        -o "${input%.in}.txt" "$@"
+    done
+  }
+  lock
+"""
