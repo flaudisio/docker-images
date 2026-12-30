@@ -14,9 +14,12 @@ RUN set -ex \
 
 FROM ubuntu:26.04
 
+ENV APP_USER="opencode" \
+    USER_HOME="/home/opencode"
+
 RUN set -ex \
- && groupmod --new-name user ubuntu \
- && usermod --login user --home /home/user --move-home --shell /bin/bash ubuntu
+ && groupmod --new-name "$APP_USER" ubuntu \
+ && usermod --login "$APP_USER" --home "$USER_HOME" --move-home --shell /bin/bash ubuntu
 
 COPY --from=base --chown=root:root --chmod=0755 /gosu /usr/bin/gosu
 COPY --from=base --chown=root:root --chmod=0755 /tini /usr/bin/tini

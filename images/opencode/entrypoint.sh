@@ -1,14 +1,9 @@
 #!/usr/bin/env bash
 
 set -o pipefail
-set -u
-
-: "${APP_USER:="user"}"
 
 : "${OPENCODE_HOSTNAME:="0.0.0.0"}"
 : "${OPENCODE_PORT:="4096"}"
-
-USER_HOME="/home/user"
 
 function _msg()
 {
