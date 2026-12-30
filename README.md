@@ -15,7 +15,7 @@ image version plus `latest`; the Semaphore images are versioned only.
 | [excalidraw](images/excalidraw) | Excalidraw web app served as static files via Caddy |
 | [hashibackup](images/hashibackup) | Scheduled Consul and Nomad state snapshots |
 | [keeweb](images/keeweb) | KeeWeb web app served as static files via Caddy |
-| [open-terminal](images/open-terminal) | Open Terminal slim image with extra CLI tools and mise |
+| [open-terminal](images/open-terminal) | Open Terminal on Ubuntu with extra CLI tools and mise |
 | [semaphore](images/semaphore) | Semaphore UI control plane plus Ansible task runner |
 | [transfer.sh](images/transfer.sh) | transfer.sh file-sharing service |
 
