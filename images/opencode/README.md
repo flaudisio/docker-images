@@ -5,11 +5,23 @@ entrypoint that runs the server as an unprivileged user.
 
 ## Usage
 
+Server:
+
 ```sh
-docker run --rm -p 4096:4096 -v opencode-home:/home/user flaudisio/opencode:latest
+docker run --rm -p 4096:4096 -v opencode-home:/home/user \
+  flaudisio/opencode:latest opencode serve
 ```
 
-Open <http://localhost:4096>. The entrypoint creates or populates `/home/user`, fixes ownership of
+Open <http://localhost:4096>.
+
+CLI:
+
+```sh
+docker run --rm -it -v "$PWD":/workspace -w /workspace -v opencode-home:/home/user \
+  flaudisio/opencode:latest opencode
+```
+
+The entrypoint creates or populates `/home/user`, fixes ownership of
 the home and `mise` directories, then runs the command as `APP_USER`.
 
 ## Environment variables

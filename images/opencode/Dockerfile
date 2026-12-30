@@ -112,4 +112,4 @@ COPY entrypoint.sh /usr/bin/entrypoint.sh
 
 ENTRYPOINT ["tini", "--", "/usr/bin/entrypoint.sh"]
 
-CMD ["opencode", "serve"]
+CMD ["opencode"]
