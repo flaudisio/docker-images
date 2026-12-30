@@ -106,6 +106,8 @@ ARG mise_version=""
 RUN set -ex \
  && curl -fsSL https://mise.run | MISE_VERSION="$mise_version" MISE_INSTALL_PATH="/usr/bin/mise" sh
 
+ENV OPENCODE_DISABLE_AUTOUPDATE="true"
+
 COPY entrypoint.sh /usr/bin/entrypoint.sh
 
 ENTRYPOINT ["tini", "--", "/usr/bin/entrypoint.sh"]
